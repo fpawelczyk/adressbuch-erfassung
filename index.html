@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Adressbuch-Erfassung Test</title>
+<meta name="claude:search" content="A transcription desk for scanned historical address-book pages: the printed column on the left with zoom, a yellow reading ruler that snaps to the printed lines and moves on after each entry, numbered marks beside every line already typed, and a page view to leaf back through earlier pages for the street name. On the right a plain list of typed entries, each with a type, an uncertain mark and a 'belongs to the entry before' mark. A data tab for the researcher shows the derived table with street, house, building part and floor for every person, plus the JSON a task produces. Similar to an OCR ground-truth or data-entry tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a calm, exact copying desk for research assistants
+   IDEA a clerk's transcription desk: the printed column on the left, the ledger being filled on the right
+   PICTURE the scan itself, large, with a highlighter-yellow reading ruler and small numbered marks for lines already copied
+   COLOUR white paper, ink #15171c, Prussian blue #0b4f8a for actions and line marks, highlighter #ffd84a
+   TYPE Literata for the title and every typed line (echoes the printed Antiqua), IBM Plex Sans for labels
+   LAYOUT laptop: scan 44% | ledger 56%, both full height, entry list takes the spare height; below 760px: scan band on top, ledger below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15171c,#e9ebee);--mute:light-dark(#5b6270,#9ba3ae);--line:light-dark(#d8dce2,#2d3238);--panel:light-dark(#eef1f4,#1a1d21);--field:light-dark(#ffffff,#0e1013);--blue:light-dark(#0b4f8a,#86b8ea);--onblue:light-dark(#ffffff,#0e1013);--hl:#ffd84a;--red:light-dark(#c1121f,#ff8080)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(2vw,16px);border-bottom:1px solid var(--line)}
+.bar h1{font:600 24px/1.05 Literata,Georgia,serif;letter-spacing:-.02em;margin:0}
+.ttl{display:flex;flex-direction:column;gap:4px}
+.bar h1 small{display:block;font:400 13px/1.3 "IBM Plex Sans",sans-serif;letter-spacing:0;color:var(--mute);margin-top:3px}
+.tasks{display:flex;flex-wrap:wrap;gap:6px}
+.tasks button{display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:5px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);text-align:left;line-height:1.2}
+.tasks button small{font-size:13px;color:var(--mute)}
+.tasks button small b{color:var(--blue);font-weight:600}
+.tasks button[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.meta{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--mute)}
+.meta span{white-space:nowrap}
+.meta b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+</style>
+<header class="bar">
+  <div class="ttl"><h1>Adressbuch-Erfassung</h1>
+  <div class="meta"><span id="who"></span><span>Zeit <b id="clock">0:00</b></span><span><b id="count">0</b> Einträge</span><span id="saved">Entwurf nicht gespeichert</span></div></div>
+  <nav class="tasks" id="tasks" aria-label="Aufgaben"></nav>
+</header>
+
+<main class="desk" id="desk">
+
+<style>
+.desk{display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);min-height:0}
+.viewer{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;background:var(--panel);border-right:1px solid var(--line)}
+.vbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{min-height:38px;padding:0 14px;border:0;background:var(--bg);font-size:14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--blue);color:var(--onblue)}
+.pnav{display:flex;align-items:center;gap:6px;font-size:14px}
+.pnav[hidden]{display:none}
+.pnav button{min-width:38px;min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:13px}
+.pnav button:disabled{opacity:.35;cursor:default}
+.pnav span{min-width:4.2em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.zoom{display:flex;gap:4px;margin-left:auto}
+.zoom button{min-width:38px;min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px}
+.zoom button[aria-pressed=true]{border-color:var(--hl);box-shadow:inset 0 -3px 0 var(--hl)}
+.scan{overflow:auto;position:relative;cursor:crosshair;touch-action:pan-x pan-y}
+.scan.drag{cursor:grabbing}
+.frame{position:relative;margin:0 auto}
+.frame img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.frame.col{padding-left:34px;background:#fff}
+.ruler{position:absolute;left:0;right:0;background:rgba(255,216,74,.32);border-top:2px solid #ffd84a;border-bottom:2px solid #ffd84a;pointer-events:none}
+.ticks{position:absolute;inset:0;pointer-events:none}
+.tick{position:absolute;left:4px;transform:translateY(-50%);min-width:22px;height:18px;padding:0 5px;border-radius:9px;background:#0b4f8a;color:#fff;font:600 11px/18px "IBM Plex Sans",system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px #fff}
+.vcap{position:sticky;left:0;top:0;z-index:1;margin:0;padding:4px 10px;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--panel) 88%,transparent)}
+</style>
+<section class="viewer" aria-label="Scan">
+  <div class="vbar">
+    <div class="seg" id="views" role="group" aria-label="Ansicht">
+      <button type="button" data-v="col" aria-pressed="true">Spalte</button>
+      <button type="button" data-v="prev" aria-pressed="false">Vorspalte</button>
+      <button type="button" data-v="page" aria-pressed="false">Seite</button>
+    </div>
+    <div class="pnav" id="pnav" hidden>
+      <button type="button" id="p-back" title="eine Seite zurück" aria-label="eine Seite zurück">◀</button>
+      <span id="p-lab"></span>
+      <button type="button" id="p-fwd" title="eine Seite vor" aria-label="eine Seite vor">▶</button>
+    </div>
+    <div class="zoom">
+      <button type="button" id="z-out" aria-label="kleiner">−</button>
+      <button type="button" id="z-in" aria-label="größer">+</button>
+      <button type="button" id="z-fit">Breite</button>
+      <button type="button" id="z-rule" aria-pressed="true" title="Leselineal ein/aus">Lineal</button>
+    </div>
+  </div>
+  <div class="scan" id="scan">
+    <p class="vcap" id="vcap"></p>
+    <div class="frame" id="frame"><img id="img" alt="Scan der Spalte" draggable="false"><div class="ticks" id="ticks"></div><div class="ruler" id="ruler"></div></div>
+  </div>
+</section>
+
+<style>
+.work{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line)}
+.tab{min-height:46px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);font-weight:500}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--blue)}
+.pane{overflow:auto;min-height:0}
+.pane[hidden]{display:none}
+#pane-entry{display:flex;flex-direction:column;overflow:hidden}
+.head{flex:none;margin:0;padding:8px 16px 6px;border-bottom:1px solid var(--line);background:var(--panel)}
+.head summary{cursor:pointer;font-weight:600}
+.head summary .sub{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}
+.hgrid{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:6px}
+.f{display:flex;flex-direction:column;gap:2px}
+.f>span{font-size:13px;color:var(--mute);white-space:nowrap}
+.f>span i{font-style:normal;color:var(--ink);font-weight:600}
+.f input{height:36px;width:100%;padding:0 8px;border:1px solid var(--line);border-radius:5px;background:var(--field);font-size:16px}
+.f input.need{border-color:#d9a800;box-shadow:0 0 0 2px var(--hl)}
+.f.s{flex:0 1 8em}.f.m{flex:1 1 8em}.f.l{flex:2 1 11em}
+.reqnote{margin:6px 0 0;font-size:13px;color:var(--ink)}
+.reqnote[hidden]{display:none}
+.checks{display:flex;flex-wrap:wrap;gap:0 18px;margin:4px 0 0;font-size:14px}
+.xtra summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px;display:flex;align-items:center;gap:6px}
+.xtra[open]{padding-bottom:4px}
+.xtra .f{margin:2px 0 6px;max-width:34em}
+.checks label{display:flex;gap:6px;align-items:center;min-height:30px}
+.checks input{width:18px;height:18px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:16px;background:var(--bg);font-size:13px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<section class="work" aria-label="Erfassung">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-p="entry" id="t-entry">Erfassen</button>
+    <button class="tab" role="tab" aria-selected="false" data-p="data" id="t-data">Datensatz</button>
+    <button class="tab" role="tab" aria-selected="false" data-p="rules" id="t-rules">Regeln</button>
+  </div>
+
+  <div class="pane" id="pane-entry" role="tabpanel" aria-labelledby="t-entry">
+    <details class="head" open>
+      <summary>Spaltenkopf <span class="sub">was am Anfang der Spalte gilt</span></summary>
+      <div class="hgrid">
+        <label class="f l"><span>Straße am Anfang <i aria-hidden="true">*</i></span><input id="h-street" data-h="street" spellcheck="false" autocomplete="off" aria-required="true"></label>
+        <label class="f s"><span>Haus am Anfang</span><input id="h-house" data-h="house" spellcheck="false" autocomplete="off"></label>
+        <label class="f s"><span>Stockw. am Anfang</span><input id="h-floor" data-h="floor" spellcheck="false" autocomplete="off"></label>
+      </div>
+      <p class="reqnote" id="reqnote">* Pflichtfeld, außer die Spalte beginnt mit einer Straße. Die Straße steht meist im Kolumnentitel; sonst unten in der „Vorspalte“ oder unter „Seite“ zurückblättern bis zur letzten Straßenüberschrift.</p>
+      <div class="checks">
+        <label><input type="checkbox" id="h-cf" data-h="contFirst"> 1. Eintrag beginnt in der Vorspalte</label>
+        <label><input type="checkbox" id="h-cl" data-h="contLast"> Letzter Eintrag läuft weiter</label>
+      </div>
+      <details class="xtra"><summary>Kommentar und Auffälligkeiten <span class="sub" id="xsum"></span></summary>
+        <label class="f"><span>Kommentar</span><input id="h-comment" data-h="comment" autocomplete="off"></label>
+        <div class="chips" id="flags" role="group" aria-label="Auffälligkeiten"></div>
+      </details>
+    </details>
+
+<style>
+.lhead{flex:none;display:flex;align-items:center;gap:10px;padding:10px 16px 4px}
+.lhead h2{margin:0;font-size:17px}
+.lhead .ex{font-size:13px;color:var(--mute);flex:1}
+.lhead button{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px;white-space:nowrap}
+.lhead button.armed{border-color:var(--red);color:var(--red)}
+.lhead button.primary{background:var(--blue);border-color:var(--blue);color:var(--onblue);font-weight:500}
+.lhead button.primary:disabled{opacity:.45;cursor:default}
+.substat{flex:none;margin:0 16px 6px;padding:6px 10px;border-radius:6px;background:var(--panel);font-size:14px}
+.substat[hidden]{display:none}
+.listwrap{flex:1 1 auto;min-height:110px;overflow:auto;padding:0 16px}
+#entries{list-style:none;margin:0;padding:0 0 8px}
+.ent{position:relative;padding:5px 0;border-bottom:1px solid var(--line)}
+.ent.same{padding-left:24px}
+.ent.same::before{content:"";position:absolute;left:12px;top:-6px;height:calc(50% + 6px);width:9px;border-left:2px solid var(--blue);border-bottom:2px solid var(--blue);border-bottom-left-radius:5px}
+.ent.flash{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:color-mix(in srgb,var(--hl) 50%,transparent)}to{background:transparent}}
+.r1{display:flex;gap:8px;align-items:center}
+.no{flex:0 0 34px;height:34px;padding:0 4px 0 0;border:0;border-radius:5px;background:none;text-align:right;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.no.ln:hover{background:var(--panel);color:var(--blue)}
+.ty{flex:0 0 8.4em;height:36px;padding:0 4px;border:1px solid var(--line);border-radius:5px;background:var(--field);font-size:14px}
+.raw{flex:1 1 auto;height:38px;padding:0 9px;border:1px solid var(--line);border-radius:5px;background:var(--field);font:500 17px/1.2 Literata,Georgia,serif}
+.t-house_header .raw,.t-street_header .raw{font-weight:600}
+.unc .raw{background:color-mix(in srgb,var(--hl) 35%,var(--field))}
+.tools{display:flex;gap:2px;align-items:center;flex:none}
+.tools>label{display:flex;gap:4px;align-items:center;font-size:13px;color:var(--mute);margin-right:2px;white-space:nowrap;min-height:34px}
+.tools input[type=checkbox]{width:16px;height:16px}
+.more{position:relative}
+.more>summary{list-style:none;width:34px;height:34px;border:1px solid transparent;border-radius:5px;color:var(--mute);font-size:18px;line-height:30px;text-align:center;cursor:pointer;user-select:none}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary:hover,.more[open]>summary{border-color:var(--line);color:var(--ink)}
+.menu{position:fixed;z-index:20;display:grid;gap:2px;min-width:15.5em;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--bg);box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.menu label,.menu button{display:flex;gap:8px;align-items:center;min-height:36px;padding:0 10px;border:0;border-radius:5px;background:none;font-size:14px;text-align:left;white-space:nowrap}
+.menu label:hover,.menu button:hover{background:var(--panel)}
+.menu input{width:16px;height:16px}
+.menu label.off{color:var(--mute);cursor:default}
+.empty{padding:18px 0;color:var(--mute)}
+@media (max-width:620px){.r1{flex-wrap:wrap}.raw{flex-basis:100%;order:3}.tools{margin-left:auto}}
+</style>
+    <div class="lhead"><h2>Einträge</h2><span class="ex" id="exnote"></span><button type="button" id="reset">Aufgabe leeren</button><button type="button" id="submit" class="primary">Abgeben</button></div>
+    <p class="substat" id="substat" role="status" hidden></p>
+    <div class="listwrap" id="listwrap">
+      <ol id="entries"></ol>
+    </div>
+
+<style>
+.composer{flex:none;background:var(--bg);border-top:2px solid var(--blue);padding:8px 16px 10px}
+.chars{display:flex;gap:4px;margin-bottom:7px;overflow-x:auto;padding-bottom:2px}
+.chars button{flex:none;min-width:32px;height:34px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:var(--panel);font:500 17px Literata,Georgia,serif}
+#line{width:100%;height:46px;padding:0 12px;border:2px solid var(--line);border-radius:6px;background:var(--field);font:500 19px/1.2 Literata,Georgia,serif}
+#line:focus{border-color:var(--blue);outline:none}
+.hint{margin:5px 0 0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint kbd{font:600 12px "IBM Plex Sans",sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+</style>
+    <div class="composer">
+      <div class="chars" id="chars" aria-label="Sonderzeichen"></div>
+      <input id="line" placeholder="Gelb markierte Zeile wie gedruckt tippen, dann Enter" spellcheck="false" autocomplete="off" aria-label="Neuer Eintrag">
+      <p class="hint" title="Enter übernehmen · Umschalt+Enter: gehört zum Eintrag davor · Strg+↓/↑: Lineal · Klick ins Bild setzt das Lineal"><kbd>Enter</kbd> übernehmen · <kbd>Umschalt</kbd>+<kbd>Enter</kbd> gehört zum Eintrag davor · <kbd>Strg</kbd>+<kbd>↓</kbd>/<kbd>↑</kbd> Lineal · Klick ins Bild setzt das Lineal</p>
+    </div>
+  </div>
+
+<style>
+.inner{padding:14px 16px}
+.inner h2{font:600 22px/1.1 Literata,Georgia,serif;letter-spacing:-.01em;margin:4px 0 6px}
+.inner h3{font-size:16px;margin:22px 0 6px}
+.inner p{margin:0 0 10px;max-width:68ch}
+.inner p.tag{display:inline-block;margin:0 0 10px;padding:2px 10px;border-radius:12px;background:var(--panel);font-size:13px;color:var(--mute)}
+.sum{display:flex;flex-wrap:wrap;gap:6px 22px;margin:8px 0 6px;font-size:14px;color:var(--mute)}
+.sum b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:4px}
+.gaps{font-size:14px;color:var(--mute);margin:0 0 12px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;background:var(--panel);white-space:nowrap}
+td.n{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+td.no{color:var(--red)}
+td.dv{color:var(--blue)}
+pre{margin:0;padding:12px;max-height:340px;overflow:auto;background:var(--panel);border-radius:6px;font-size:13px;line-height:1.45}
+.copy{min-height:38px;padding:0 14px;margin:8px 0;border:1px solid var(--blue);border-radius:6px;background:var(--blue);color:var(--onblue);font-weight:500}
+.rules{padding-left:1.3em;max-width:70ch}
+.rules li{margin-bottom:8px}
+dl.abbr{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:15px}
+dl.abbr dt{font:600 16px Literata,Georgia,serif}
+dl.abbr dd{margin:0}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 6px}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+  <div class="pane" id="pane-data" role="tabpanel" aria-labelledby="t-data" hidden>
+    <div class="inner">
+      <p class="tag">Nur zur Auswertung im Test. In der RA-Version gibt es diesen Reiter nicht.</p>
+      <h2>Was der Code daraus macht</h2>
+      <p>Straße, Haus, Gebäudeteil und Stockwerk jeder Person folgen aus der Reihenfolge der Einträge und dem Spaltenkopf. S. oder H. gilt bis zum nächsten Gebäudeteil oder Haus, ein Stockwerk bis zum nächsten Stockwerk; „w. I.“ gibt die eigene Wohnung im Haus. Wer „gehört zum Eintrag davor“ hat, übernimmt E. oder V. des Eintrags davor (blau: abgeleitet). Genauso wird später die Modellausgabe behandelt.</p>
+      <div class="sum" id="dsum"></div>
+      <p class="gaps" id="dgaps"></p>
+      <div class="scroll"><table class="stack" id="dtab"></table></div>
+      <h3>Vermerke und Verweise</h3>
+      <div class="scroll"><table class="stack" id="ntab"></table></div>
+      <h3>JSON dieser Aufgabe</h3>
+      <p>So käme eine Aufgabe zurück. Die Feldnamen sind die des LLM-Schemas, damit der Vergleich direkt geht.</p>
+      <button type="button" class="copy" id="copy">JSON kopieren</button>
+      <pre id="json"></pre>
+    </div>
+  </div>
+
+  <div class="pane" id="pane-rules" role="tabpanel" aria-labelledby="t-rules" hidden>
+    <div class="inner">
+      <h2>So geht's</h2>
+      <ol class="rules">
+        <li>Oben links die Aufgabe wählen. Das Beispiel ist zum Üben da und wird nicht abgegeben.</li>
+        <li>„Straße am Anfang“ eintragen: aus dem Kolumnentitel, unten in der „Vorspalte“ oder unter „Seite“ zurückblättern.</li>
+        <li>Die gelb markierte Zeile wie gedruckt tippen, Enter. Das Lineal springt weiter; links im Bild erscheint die Nummer des Eintrags. Bei Bedarf die Art des Eintrags (Person, Haus …) ändern.</li>
+        <li>Am Ende „Abgeben“. Die Datei landet in den Downloads und geht per E-Mail zurück.</li>
+      </ol>
+      <h2>Erfassungsregeln</h2>
+      <ol class="rules">
+        <li><b>Wörtlich tippen.</b> Schreibweise, Abkürzungen, Satzzeichen und Diakritika wie gedruckt. Nichts auflösen, nichts verbessern: „A.. Werkf.“ bleibt so. Auch die Marken: „S.K.“ bleibt „S.K.“, „S. K.“ bleibt „S. K.“.</li>
+        <li><b>Ein Eintrag je Person, Firma, Straße oder Vermerk.</b> Eine Hausnummer vorn trennt die App selbst als eigenen Eintrag ab.</li>
+        <li><b>Zeilenumbruch.</b> Teile mit einem Leerzeichen verbinden. Ein Trennstrich am Zeilenende fällt weg, wenn es klein weitergeht („Sa-/piehaplatz“ → „Sapiehaplatz“), und bleibt, wenn es groß weitergeht („Berliner-/Strasse“ → „Berliner-Strasse“).</li>
+        <li><b>Satzzeichen am Ende</b> eines Eintrags (Punkt oder Komma) dürfen fehlen; der Vergleich wertet sie nicht.</li>
+        <li><b>Wiederholungszeichen</b> („—“, „,,“) tippen wie gedruckt.</li>
+        <li><b>1876:</b> Die Hausnummer steht ohne Punkt direkt vor dem Namen („5Daszewski“), das E. am Ende der Zeile. So tippen, wie gedruckt; die App trennt die Nummer selbst ab.</li>
+        <li><b>Unlesbar:</b> # je Zeichen und den Eintrag als „unsicher“ markieren. Nicht raten.</li>
+        <li><b>Zwei Personen in einem gedruckten Eintrag</b>, etwa zwei Eigentümer unter einem „E.“, die zweite beginnt mitten in der Zeile: die erste mit Enter, die zweite mit Umschalt+Enter. Die zweite steht dann als „gehört zum Eintrag davor“ in der Liste; das „E.“ ergänzt der Code. Zwei gedruckte Einträge, jeder auf neuer Zeile, sind immer zwei normale Einträge, auch bei gleichem Nachnamen.</li>
+        <li><b>Straße am Anfang</b> ist Pflicht, außer die Spalte beginnt mit einer Straßenüberschrift. Haus und Stockwerk am Anfang nur ausfüllen, wenn die Spalte mitten in einem Haus beginnt und oben keine Hausnummer steht. Der Kolumnentitel oben auf der Seite nennt die Straßen der Seite; die erste ist meist die, mit der die Seite beginnt. Bei Spalte 2 bis 4 oder im Zweifel: erst die „Vorspalte“ (unten steht, was zuletzt galt), dann „Seite“ und mit ◀ zurückblättern bis zur letzten Straßenüberschrift.</li>
+        <li><b>Lineal.</b> Das Lineal zeigt die Zeile, die als nächste dran ist. Nach Enter steht links neben der Zeile die Nummer des Eintrags, und das Lineal springt zur nächsten Zeile, mit der ein neuer Eintrag beginnt. Eine Zeile ohne Nummer ist noch nicht erfasst. Ein Klick ins Bild setzt das Lineal auf diese Zeile; ein dort getippter Eintrag wird an der richtigen Stelle der Liste eingefügt.</li>
+        <li><b>Handschrift, Stempel, Bleistift</b> nicht abtippen, nur oben unter den Auffälligkeiten ankreuzen.</li>
+        <li><b>Spaltenwechsel.</b> Ein Eintrag gehört zur Spalte, in der er endet. Läuft der letzte Eintrag unten weiter: hier weglassen und ankreuzen. Beginnt der erste in der Vorspalte: hier vollständig tippen und ankreuzen.</li>
+        <li><b>Art prüfen.</b> Stimmt die Art des Eintrags (Person, Haus, Straße, Firma, …)? Mehr ist nicht zu prüfen; Nachname, Vorname und Beruf trennt später der Code.</li>
+      </ol>
+      <h3>Abkürzungen aus den Anmerkungen der Bücher</h3>
+      <dl class="abbr">
+        <dt>E.</dt><dd>Eigentümer (wohnt er nicht im Haus, steht seine Wohnung in Klammern)</dd>
+        <dt>V.</dt><dd>Verwalter, Vicewirth</dd>
+        <dt>pt.</dt><dd>Parterre</dd>
+        <dt>I. – IV.</dt><dd>Stockwerk</dd>
+        <dt>K.</dt><dd>Keller</dd>
+        <dt>S. / H.</dt><dd>Seitenhaus / Hinterhaus; „S. K.“ heißt Seitenhaus, Keller</dd>
+        <dt>Cpt. / W. / GL.</dt><dd>Comptoir / Werkstatt / Geschäftslokal</dd>
+        <dt>w.</dt><dd>wohnt; „w. I.“ heißt: wohnt im 1. Stock dieses Hauses</dd>
+        <dt>Wwe. / geb.</dt><dd>Witwe / geborene</dd>
+      </dl>
+      <h3>Was diese Testversion noch nicht kann</h3>
+      <p>Abgeben an den Server, persönliche RA-Kennung und eine Aufgabenliste aus der Stichprobe. Der Vergleich mit dem Modell erscheint nie in der RA-Ansicht.</p>
+    </div>
+  </div>
+</section>
+</main>
+</div>
+
+<style>
+@media (max-width:760px){body{overflow:auto}.app{height:auto}.desk{grid-template-columns:minmax(0,1fr)}.viewer{height:42vh;position:sticky;top:0;z-index:3;border-right:0;border-bottom:1px solid var(--line)}#pane-entry{display:block;overflow:visible}.listwrap{overflow:visible}.composer{position:sticky;bottom:0;z-index:2}.pane{overflow:visible}}
+</style>
+<script>
+{
+/* lines: [centre as fraction of column height, 1 = a new entry can start here (from the indent), 0 = continuation] */
+const TASKS = [
+  {id:'1905-p020-c1', label:'Beispiel · 1905 · S. 20*', sub:'zum Üben, wird nicht abgegeben', practice:true, year:1905, pdf:'Adressbuch_1905_Abschnitt_II.pdf', pdfPage:20, bookPage:'20*', col:1, place:'Posen', profile:'4sp_bewohner',
+   img:'img/1905_p020_c1.jpg', prev:'img/1905_p020_c1_prev.jpg', prevLabel:'S. *19, Spalte 4',
+   pages:[{img:'img/1905_pdf020.jpg', pdf:20, printed:'20*'}, {img:'img/1905_pdf019.jpg', pdf:19, printed:'*19'}, {img:'img/1905_pdf018.jpg', pdf:18, printed:'18*'}],
+   lineH:0.01403, lines:[[0.07013,1],[0.08416,1],[0.09818,1],[0.11221,0],[0.12596,0],[0.13999,1],[0.15402,1],[0.16777,1],[0.18179,0],[0.19582,1],[0.20985,0],[0.22387,1],[0.23762,0],[0.25165,1],[0.26568,0],[0.27943,0],[0.29345,1],[0.30721,0],[0.32151,0],[0.33553,1],[0.34956,1],[0.36331,1],[0.37734,0],[0.39109,1],[0.40869,1],[0.42602,1],[0.44004,0],[0.4538,0],[0.46782,0],[0.48185,0],[0.4956,1],[0.50963,0],[0.52365,1],[0.53878,1],[0.55363,1],[0.56876,1],[0.58608,1],[0.60011,1],[0.61414,1],[0.62789,0],[0.64191,1],[0.65594,0],[0.66969,1],[0.68372,1],[0.69774,0],[0.71177,1],[0.72552,0],[0.73955,1],[0.75358,1],[0.76733,1],[0.78135,1],[0.79538,1],[0.80913,1],[0.82316,1],[0.83691,1],[0.85094,0],[0.86469,1],[0.87871,1],[0.89246,1],[0.90649,0],[0.92052,1],[0.93427,1],[0.94829,1],[0.96205,0]],
+   example:{head:{street:'Gr. Berlinerstrasse', house:'', floor:''}, lines:[['96. Rotnicki, A.. Werkf.', 0], ['Trzebinski, J., Maur.', 1], ['97. E. Kantorowicz, J., Kfm. (w. Berliner-Strasse 13).', 2]]}},
+  {id:'1876-p022-c1', label:'1876 · S. 20 · Sp. 1', sub:'Zufallsspalte 1', year:1876, pdf:'Adressbuch_1876_Section_II.pdf', pdfPage:22, bookPage:'20', col:1, place:'Posen', profile:'3sp_1876',
+   img:'img/1876_p022_c1.jpg', prev:'img/1876_p022_c1_prev.jpg', prevLabel:'S. 19, Spalte 3',
+   pages:[{img:'img/1876_pdf022.jpg', pdf:22, printed:'20'}, {img:'img/1876_pdf021.jpg', pdf:21, printed:'19'}, {img:'img/1876_pdf020.jpg', pdf:20, printed:'18'}],
+   lineH:0.01336, lines:[[0.06508,1],[0.07844,1],[0.09181,0],[0.10517,1],[0.11854,1],[0.12841,1],[0.14526,1],[0.15514,1],[0.17141,1],[0.18478,1],[0.19814,1],[0.20802,1],[0.22487,1],[0.23765,1],[0.2516,1],[0.26438,1],[0.27833,1],[0.29111,1],[0.30506,1],[0.31784,1],[0.3312,1],[0.34457,1],[0.35735,1],[0.37071,1],[0.38408,1],[0.39744,1],[0.41081,1],[0.42417,1],[0.43754,1],[0.4509,1],[0.46426,1],[0.47705,1],[0.48751,1],[0.50203,0],[0.51714,1],[0.53051,1],[0.54387,1],[0.55665,1],[0.57002,1],[0.58338,1],[0.59675,1],[0.61011,1],[0.62347,1],[0.63684,1],[0.64962,1],[0.66299,1],[0.67635,1],[0.68972,1],[0.70308,1],[0.71644,1],[0.72981,1],[0.74317,1],[0.75654,1],[0.76932,1],[0.78268,1],[0.79605,1],[0.80941,1],[0.82278,1],[0.83614,1],[0.84893,1],[0.86229,1],[0.87565,1],[0.8896,1],[0.90238,1],[0.91517,1],[0.92853,1],[0.94189,1]]},
+  {id:'1913-p207-c2', label:'1913 · S. 210* · Sp. 2', sub:'Zufallsspalte 2', year:1913, pdf:'Adressbuch_1913_Abschnitt_II.pdf', pdfPage:207, bookPage:'210*', col:2, place:'Posen', profile:'4sp_bewohner',
+   img:'img/1913_p207_c2.jpg', prev:'img/1913_p207_c2_prev.jpg', prevLabel:'S. 210*, Spalte 1',
+   pages:[{img:'img/1913_pdf207.jpg', pdf:207, printed:'210*'}, {img:'img/1913_pdf206.jpg', pdf:206, printed:'*209'}, {img:'img/1913_pdf205.jpg', pdf:205, printed:'208*'}],
+   lineH:0.01377, lines:[[0.07052,1],[0.0843,1],[0.09862,1],[0.10799,1],[0.12617,1],[0.1405,1],[0.15427,1],[0.16474,1],[0.18237,1],[0.19669,1],[0.21047,1],[0.22424,1],[0.23857,1],[0.25234,1],[0.26667,1],[0.28044,1],[0.29477,1],[0.30854,1],[0.32231,1],[0.33664,1],[0.35041,1],[0.36474,1],[0.37851,1],[0.39229,1],[0.40661,1],[0.42039,1],[0.43471,1],[0.44848,1],[0.46226,1],[0.47658,1],[0.4865,0],[0.50413,1],[0.51846,1],[0.53223,1],[0.54656,1],[0.56033,1],[0.57466,1],[0.58457,1],[0.5989,1],[0.61212,0],[0.62975,1],[0.64408,1],[0.65399,0],[0.67218,1],[0.68595,1],[0.70028,1],[0.71019,1],[0.72837,1],[0.73829,1],[0.75592,1],[0.76639,1],[0.78402,1],[0.79835,1],[0.80826,0],[0.8259,1],[0.83581,1],[0.85399,1],[0.86832,1],[0.88209,0],[0.89587,1],[0.91019,1],[0.92397,1],[0.93388,0],[0.95207,1],[0.96198,0]]},
+  {id:'1882-p041-c1', label:'1882 · S. *41 · Sp. 1', sub:'leer, mit Stockwerken', year:1882, pdf:'Adressbuch_1882_Section_II.pdf', pdfPage:41, bookPage:'*41', col:1, place:'Posen', profile:'3sp_bewohner_stockwerke',
+   img:'img/1882_p041_c1.jpg', prev:'img/1882_p041_c1_prev.jpg', prevLabel:'S. 40*, Spalte 3',
+   pages:[{img:'img/1882_pdf041.jpg', pdf:41, printed:'*41'}, {img:'img/1882_pdf040.jpg', pdf:40, printed:'40*'}, {img:'img/1882_pdf039.jpg', pdf:39, printed:'*39'}],
+   lineH:0.01319, lines:[[0.07741,1],[0.0906,1],[0.10378,1],[0.11697,1],[0.13073,1],[0.14048,1],[0.15367,1],[0.16972,1],[0.18005,1],[0.1961,1],[0.20929,1],[0.22248,1],[0.23567,1],[0.24885,1],[0.26204,1],[0.27466,1],[0.28842,1],[0.30161,1],[0.31193,1],[0.32741,1],[0.34117,1],[0.35436,1],[0.36755,1],[0.38016,1],[0.39335,1],[0.40654,1],[0.4203,1],[0.43291,1],[0.44667,1],[0.45986,1],[0.47305,1],[0.48624,1],[0.49943,1],[0.51261,1],[0.5258,1],[0.53612,1],[0.54989,1],[0.56537,1],[0.57856,1],[0.59174,1],[0.6055,1],[0.61812,1],[0.63131,1],[0.64392,1],[0.65768,1],[0.67087,1],[0.68177,1],[0.69725,1],[0.71044,1],[0.72362,1],[0.73681,1],[0.75,1],[0.76089,1],[0.77695,1],[0.79014,1],[0.80333,1],[0.81594,1],[0.8297,1],[0.84232,1],[0.8555,1],[0.86583,1],[0.88188,1],[0.8922,1],[0.90539,1],[0.92202,1],[0.93234,1],[0.94782,1],[0.96101,1]]}
+];
+/* Wer mit welchem Link welche Aufgaben bekommt: index.html?ra=koautor1 usw. Ohne Code: Testmodus mit allen Aufgaben. */
+const ASSIGN = {
+  koautor1: ['1905-p020-c1', '1876-p022-c1', '1913-p207-c2'],
+  koautor2: ['1905-p020-c1', '1876-p022-c1', '1913-p207-c2']
+};
+/* Später für die RAs: Adresse der Google-Apps-Script-Web-App. Leer = „Abgeben“ lädt nur die Datei herunter. */
+const SUBMIT_URL = '';
+const APP_VERSION = 'test-2026-12-10c';
+const TYPES = [['person','Person'],['house_header','Haus'],['street_header','Straße'],['firm','Firma/Institution'],['owner_reference','Eigentümer-Verweis'],['cross_reference','Verweis'],['vacancy','Hausvermerk'],['advertisement','Werbung'],['unknown','Unklar']];
+const FLAGS = [['cut','Text beschnitten'],['blur','Schatten / unscharf'],['stamp','Stempel'],['hand','Handschrift'],['ad','Werbung'],['foreign','Fremder Inhalt']];
+const CHARS = ['ą','ć','ę','ł','ń','ó','ś','ź','ż','Ł','Ś','Ż','Ź','Ć','ß','„','“','—',',,','#'];
+
+/* ---------- splitting rules (the same rules would later run on model output; the RA does not see them) ---------- */
+const UP = 'A-ZÄÖÜŁŚŻŹĆŃ', LO = 'a-zäöüßąćęłńóśźż';
+const HOUSE = /^(\d+\s*[a-z]?(?:\s*(?:[—–-]|bis)\s*\d+\s*[a-z]?)?(?:\s*(?:,|u\.)\s*\d+\s*[a-z]?)*)\s*\.\s*/;
+const MARK = /^(?:(E|V)\.\s*|(pt|S|H|K|III|II|IV|I|Cpt|GL|Gl|W)(?:\.\s*|\s+))/;
+const VAC = /^(Bauplatz|Bauplätze|Bauplatze|Baupl\.|Unbebaut|unbebaut|Ackerland|Neubau|Neub\.|Garten|Hofraum|Lagerplatz|Baustelle|Wiese|Holzplatz|Kirchhof|Schuppen)/;
+const XREF = /^\(?\s*(?:s\.\s|[Ss]iehe\b|[Aa]uch\b|Ecke\b|Hinterh)/;
+const OREF = /^(wie\s+vor\.?|wie\s+(?:ad|bei)\s+\S.*|w\.\s*v\.)$/i;
+const DIST = /^(.*?)\s*\(([IVX]+\.?\s*(?:Pol(?:izei)?\.?\s*-?\s*Rev(?:ier)?\.?|Revier\.?)[^)]*)\)\s*\.?$/;
+const STREETLIKE = /(strasse|straße|str\.|platz|gasse|markt|weg|damm|ring|allee|thor|brücke|ufer|graben|wall|berg|chaussee)\.?$/i;
+const STATUS = /^(Wwe|Wittwe|Witwe|Frl|Fräulein|Frau|Fr|Dr|Prof|Kgl|Königl|Geh|Ob|Kfm|Kaufm|Arb|Maur|Rent|Priv|Pens|Inh|Gew|Sec|Secr|Ww|verw|geb)\.?$/;
+const INITIAL = new RegExp('^[' + UP + '][' + LO + ']{0,4}\\.{1,2}$');
+const ONELETTER = new RegExp('^[' + UP + ']\\.{1,2}$');
+const FIRST = new Set('Adam Adolf Agnes Albert Alexander Andreas Anna Anton Antonie August Auguste Bertha Bruno Carl Clara Emil Emma Ernst Franz Franziska Friedrich Fritz Georg Gustav Hans Hedwig Heinrich Helene Hermann Ida Jan Johann Johanna Josef Joseph Julius Karl Kasimir Katharina Klara Leo Leon Louise Ludwig Luise Magdalena Margarethe Maria Marie Martha Martin Max Michael Otto Paul Pauline Peter Richard Robert Rosalie Simon Stanislaus Stefan Thomas Theodor Valentin Vincent Walter Wilhelm Wilhelmine'.split(' '));
+const DITTO = /^(—|–|-|"|,,|„|do\.|dto\.)$/;
+const FLOORONLY = /^\(?\s*w\.\s*((?:S|H)\.?\s*)?(pt|K|III|II|IV|I|V)\.?\s*\)?\.?$/;
+const HOUSE_1876 = /^(\d+[a-z]?)\s*(?=[A-ZÄÖÜŁŚŻŹĆŃ(„]|v\.\s?[A-ZÄÖÜŁŚŻŹĆŃ])/;
+let PROFILE = '';
+const QTOK = /(?<![A-Za-zÄÖÜäöü])(Cpt|GL|Gl|pt|III|II|IV|I|V|S|H|K|W)(?![A-Za-zÄÖÜäöü])\.?/g;
+
+/* owner mark and floor marks at the start of an entry; the floor marks keep exactly the typed text ("S.K." stays "S.K.") */
+function takeMarkers(s){
+  let ev = '', pos = 0, m;
+  const segs = [];
+  while ((m = s.slice(pos).match(MARK))){
+    if (m[1]){ if (ev) break; ev = m[1] + '.'; }
+    else segs.push([pos, pos + m[0].trimEnd().length]);
+    pos += m[0].length;
+  }
+  const parts = [];
+  for (const [a, b] of segs){
+    const last = parts[parts.length - 1];
+    if (last && !s.slice(last[1], a).trim()) last[1] = b; else parts.push([a, b]);
+  }
+  return {ev, floor: parts.map(([a, b]) => s.slice(a, b)).join(' '), rest: s.slice(pos).trim()};
+}
+/* "S. K." -> building part S., floor K.; Cpt./W./GL. are kinds of premises, not floors */
+function splitQual(q){
+  const r = {bldg: '', floor: '', use: ''};
+  for (const m of String(q || '').matchAll(QTOK)){
+    const t = m[1];
+    if (t === 'S' || t === 'H') r.bldg = t + '.';
+    else if (t === 'W' || t === 'Cpt' || t === 'GL' || t === 'Gl') r.use = (r.use ? r.use + ' ' : '') + t + '.';
+    else r.floor = t + '.';
+  }
+  return r;
+}
+function splitAlt(head){
+  let alt = '', after = '';
+  const lp = head.lastIndexOf('(');
+  if (lp > 0){
+    const rp = head.indexOf(')', lp);
+    if (rp > lp){
+      const tail = head.slice(rp + 1).replace(/^[\s.]+/, '').trim();
+      if (!tail || VAC.test(tail)){ alt = head.slice(lp, rp + 1); after = tail; head = head.slice(0, lp).trim(); }
+    }
+  }
+  if (!alt){
+    const ms = [...head.matchAll(/(^|[\s,])w\.\s*(?=\S)/g)];
+    const wm = ms[ms.length - 1];
+    if (wm && wm.index > 0){
+      const at = wm.index + wm[1].length;
+      alt = head.slice(at).trim();
+      head = head.slice(0, at).replace(/[\s,]+$/, '');
+    }
+  }
+  return {head, alt, after};
+}
+function guessType(s){
+  if (/^(—|–|,,|„)\s/.test(s)) return 'person';
+  if (XREF.test(s)) return 'cross_reference';
+  if (VAC.test(s)) return 'vacancy';
+  if (DIST.test(s)) return 'street_header';
+  const mk = takeMarkers(s);
+  if (OREF.test(mk.rest)) return 'owner_reference';
+  const sa = splitAlt(mk.rest), h = sa.head;
+  if (!h.includes(',')){
+    if (/^\(?\s*w(?:ohnt\b|\.)/.test(sa.alt)) return 'person';      /* "E. Freudenreich (w. in Plewisk)": only people live somewhere */
+    return (!mk.ev && !mk.floor && STREETLIKE.test(h)) ? 'street_header' : 'firm';
+  }
+  return 'person';
+}
+function splitPerson(head){
+  const segs = head.split(/\s*,\s*/).filter(x => x !== '');
+  const dm = (segs[0] || '').match(/^(—|–|,,|„|")\s+(.+)$/);
+  if (dm) segs.splice(0, 1, dm[1], dm[2]);
+  let ev = '';
+  if (segs.length >= (PROFILE === '3sp_1876' ? 2 : 3) && /^(E|V)\.$/.test(segs[segs.length - 1])) ev = segs.pop();
+  const sur = segs[0] || '';
+  let given = '', occ = '';
+  if (segs.length >= 3){
+    if (STATUS.test(segs[1])) occ = segs.slice(1).join(', ');
+    else { given = segs[1]; occ = segs.slice(2).join(', '); }
+  } else if (segs.length === 2){
+    const t = segs[1].split(' ');
+    if (t.length >= 2 && INITIAL.test(t[0]) && !STATUS.test(t[0])){ given = t[0]; occ = t.slice(1).join(' '); }
+    else if (ONELETTER.test(segs[1]) || FIRST.has(segs[1])) given = segs[1];
+    else occ = segs[1];
+  }
+  return {sur, given, occ, ev};
+}
+/* fields for one entry of a given type; may return an extra vacancy entry ("... (w. X) Baupl.") */
+function parseAs(type, s){
+  const f = {};
+  let extra = null, raw = s;
+  if (type === 'house_header'){ const m = s.match(HOUSE); f.house_number_header_raw = m ? m[1].replace(/\s+/g, ' ').trim() : s.replace(/\.$/, ''); }
+  else if (type === 'street_header'){ const m = s.match(DIST); f.street_header_raw = (m ? m[1] : s).replace(/\.$/, '').trim(); f.police_district_raw = m ? m[2] : ''; }
+  else if (type === 'owner_reference'){ const mk = takeMarkers(s); f.owner_marker_raw = mk.ev; f.owner_reference_raw = mk.rest; }
+  else if (type === 'person' || type === 'firm'){
+    const mk = takeMarkers(s);
+    const sa = splitAlt(mk.rest);
+    if (sa.after){ extra = mk_('vacancy', sa.after, {}); raw = s.slice(0, s.lastIndexOf(sa.after)).trim(); }
+    f.owner_marker_raw = mk.ev; f.dwelling_qualifier_raw = mk.floor; f.alternate_address_raw = sa.alt;
+    if (type === 'person'){
+      const p = splitPerson(sa.head);
+      if (p.ev && !f.owner_marker_raw) f.owner_marker_raw = p.ev;
+      f.surname_raw = p.sur; f.given_name_raw = p.given; f.occupation_raw = p.occ;
+    } else f.name_raw = sa.head;
+  }
+  return {f, extra, raw};
+}
+function mk_(type, raw, f){ return {type, raw, f, unc:false}; }
+function parseLine(text){
+  const out = [];
+  let s = text.replace(/\s+/g, ' ').trim();
+  if (!s) return out;
+  const m = (PROFILE === '3sp_1876' && s.match(HOUSE_1876)) || s.match(HOUSE);
+  if (m){
+    out.push(mk_('house_header', m[0].trim(), {house_number_header_raw: m[1].replace(/\s+/g, ' ').trim()}));
+    s = s.slice(m[0].length).trim();
+    if (!s) return out;
+  }
+  const type = guessType(s);
+  const r = parseAs(type, s);
+  out.push(mk_(type, r.raw, r.f));
+  if (r.extra) out.push(r.extra);
+  return out;
+}
+
+/* ---------- what the code derives: street, house, building part, floor, residence, ditto marks, shared owner marks ---------- */
+function derive(st){
+  const h0 = splitQual(st.head.floor);
+  let street = st.head.street || '', house = st.head.house || '', bldg = h0.bldg, floor = h0.floor, lastSur = '', prev = null;
+  const persons = [], notes = [];
+  st.entries.forEach((e, i) => {
+    const f = e.f || {};
+    if (e.type === 'street_header'){ street = f.street_header_raw || e.raw; house = ''; bldg = ''; floor = ''; prev = null; }
+    else if (e.type === 'house_header'){ house = f.house_number_header_raw || e.raw; bldg = ''; floor = ''; prev = null; }
+    else if (e.type === 'person' || e.type === 'firm'){
+      const q = splitQual(f.dwelling_qualifier_raw);
+      if (q.bldg){ bldg = q.bldg; floor = q.floor; }        /* a new building part restarts the floors */
+      else if (q.floor) floor = q.floor;
+      const sur = (e.type === 'person' ? f.surname_raw : f.name_raw) || '';
+      const ditto = DITTO.test(sur.trim());
+      const res = ditto ? lastSur : sur;
+      if (e.type === 'person' && !ditto) lastSur = sur;
+      const alt = (f.alternate_address_raw || '').trim();
+      const own = FLOORONLY.test(alt);
+      let myB = bldg, myF = floor;
+      if (own){ const oq = splitQual(alt.replace(/^\(?\s*w\.\s*/, '')); if (oq.bldg) myB = oq.bldg; if (oq.floor) myF = oq.floor; }
+      let ev = f.owner_marker_raw || '', evDerived = false;
+      if (!ev && e.same && prev && prev.ev){ ev = prev.ev; evDerived = true; }
+      const p = {n: i + 1, ln: e.ln, street, house, bldg: myB, floor: myF, use: q.use, ev, evDerived, same: !!e.same, sur: res, ditto,
+        given: f.given_name_raw || '', rest: f.occupation_raw || '', alt, lives: !alt || own ? 'ja' : 'nein', firm: e.type === 'firm'};
+      persons.push(p); prev = p;
+    } else notes.push({n: i + 1, street, house, type: (TYPES.find(t => t[0] === e.type) || [0, e.type])[1], text: e.raw});
+  });
+  return {persons, notes};
+}
+
+/* ---------- state, saving ---------- */
+const RA = (() => { try { const v = new URLSearchParams(location.search).get('ra'); return v && /^[\w-]{1,40}$/.test(v) ? v : ''; } catch (e) { return ''; } })();
+const RAID = RA && ASSIGN[RA] ? RA : 'TEST';
+const MYTASKS = RAID === 'TEST' ? TASKS : ASSIGN[RAID].map(id => TASKS.find(t => t.id === id)).filter(Boolean);
+const KEY = 'abII-test-v2:' + RAID + ':';
+let states = {}, cur = MYTASKS[0], view = 'col', pageIdx = 0, pane = 'entry', zoom = 1, lastAct = 0, saveT = 0, lastAdded = -1;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* next line after ln where a new entry can start and nothing is typed yet */
+function nextFree(t, st, ln){
+  const L = t.lines || [], used = new Set(st.entries.map(e => e.ln));
+  for (let j = ln + 1; j < L.length; j++) if (L[j][1] && !used.has(j)) return j;
+  return Math.min(ln + 1, Math.max(0, L.length - 1));
+}
+function fresh(t, withExample){
+  const keep = PROFILE; PROFILE = t.profile || '';
+  const st = {head:{street:'', house:'', floor:'', contFirst:false, contLast:false, flags:[], comment:''}, entries:[], seconds:0, ruler:{line:0}, example:false};
+  if (withExample && t.example){
+    Object.assign(st.head, t.example.head);
+    t.example.lines.forEach(([txt, ln]) => parseLine(txt).forEach(p => { p.ln = ln; st.entries.push(p); }));
+    st.ruler.line = nextFree(t, st, t.example.lines[t.example.lines.length - 1][1]);
+    st.example = true;
+  }
+  PROFILE = keep;
+  return st;
+}
+function load(t){
+  if (states[t.id]) return states[t.id];
+  let st = null;
+  try { const s = localStorage.getItem(KEY + t.id); if (s) st = JSON.parse(s); } catch (e) { st = null; }
+  st = st && st.head && Array.isArray(st.entries) ? st : fresh(t, true);
+  if (!st.ruler || typeof st.ruler.line !== 'number') st.ruler = {line: 0};
+  states[t.id] = st;
+  return st;
+}
+const S = () => load(cur);
+function hhmm(){ const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function save(){
+  try { localStorage.setItem(KEY + cur.id, JSON.stringify(S())); $('saved').textContent = 'Entwurf gespeichert ' + hhmm(); }
+  catch (e) { $('saved').textContent = 'Speichern im Browser nicht möglich'; }
+}
+function touch(){
+  lastAct = Date.now(); S().example = false; $('exnote').textContent = '';
+  clearTimeout(saveT); saveT = setTimeout(save, 400);
+  $('count').textContent = S().entries.length;
+  renderReq(); renderXsum();
+  if (pane === 'data') renderData();
+}
+
+/* ---------- rendering ---------- */
+function renderTasks(){
+  $('tasks').innerHTML = MYTASKS.map(t => `<button type="button" data-t="${t.id}" aria-pressed="${t.id === cur.id}">${esc(t.label)}<small>${esc(t.sub)}${load(t).submitted ? ' · <b>abgegeben</b>' : ''}</small></button>`).join('');
+  $('who').innerHTML = RAID === 'TEST' ? (RA ? `Unbekannter Code „${esc(RA)}“, Testmodus` : 'Testmodus') : `Link: <b>${esc(RAID)}</b>`;
+  $('submit').disabled = !!cur.practice;
+  $('submit').title = cur.practice ? 'Das Beispiel wird nicht abgegeben' : 'Aufgabe als Datei speichern';
+}
+const HEADER_TYPES = ['house_header', 'street_header'];
+function entHTML(e, i){
+  const lnTxt = e.ln != null ? `Zeile ${e.ln + 1} im Bild zeigen` : 'keine Zeile im Bild';
+  const sameOff = i === 0 || HEADER_TYPES.includes(e.type);
+  return `<li class="ent t-${e.type}${e.unc ? ' unc' : ''}${e.same ? ' same' : ''}" data-i="${i}"><div class="r1">`
+    + `<button type="button" class="no${e.ln != null ? ' ln' : ''}" data-a="goto" tabindex="-1" title="${lnTxt}" aria-label="Eintrag ${i + 1}: ${lnTxt}">${i + 1}</button>`
+    + `<select class="ty" aria-label="Art des Eintrags">${TYPES.map(([v, l]) => `<option value="${v}"${v === e.type ? ' selected' : ''}>${l}</option>`).join('')}</select>`
+    + `<input class="raw" data-k="raw" value="${esc(e.raw)}" aria-label="Text wie gedruckt" spellcheck="false" autocomplete="off">`
+    + `<span class="tools"><label><input type="checkbox" data-k="unc"${e.unc ? ' checked' : ''}>unsicher</label>`
+    + `<details class="more"><summary title="Mehr" aria-label="Mehr zu Eintrag ${i + 1}">⋯</summary><div class="menu">`
+    + `<label${sameOff ? ' class="off"' : ''}><input type="checkbox" data-k="same"${e.same ? ' checked' : ''}${sameOff ? ' disabled' : ''}>gehört zum Eintrag davor</label>`
+    + `<button type="button" data-a="up"${i === 0 ? ' disabled' : ''}>↑ nach oben</button><button type="button" data-a="down">↓ nach unten</button>`
+    + `<button type="button" data-a="del">✕ löschen</button></div></details></span></div></li>`;
+}
+function renderList(){
+  const st = S(), ol = $('entries');
+  ol.innerHTML = st.entries.length ? st.entries.map(entHTML).join('') : '<li class="empty">Noch keine Einträge. Unten die gelb markierte Zeile tippen.</li>';
+  $('count').textContent = st.entries.length;
+  $('exnote').textContent = st.example ? 'Beispiel: drei Zeilen sind vorgetippt; das Lineal steht auf der nächsten.' : '';
+}
+function renderReq(){
+  const st = S(), first = st.entries[0];
+  const need = !String(st.head.street || '').trim() && !(first && first.type === 'street_header');
+  $('h-street').classList.toggle('need', need);
+  $('reqnote').hidden = !need;
+}
+function renderHead(){
+  const h = S().head;
+  ['street', 'house', 'floor', 'comment'].forEach(k => { $('h-' + k).value = h[k] || ''; });
+  $('h-cf').checked = !!h.contFirst; $('h-cl').checked = !!h.contLast;
+  $('flags').innerHTML = FLAGS.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${h.flags.includes(k)}">${l}</button>`).join('');
+  renderReq(); renderXsum();
+}
+function renderXsum(){ const h = S().head, n = h.flags.length + (String(h.comment || '').trim() ? 1 : 0); $('xsum').textContent = n ? `(${n})` : ''; }
+function td(l, v, cls){ return `<td data-l="${esc(l)}"${cls ? ` class="${cls}"` : ''}>${esc(v)}</td>`; }
+function renderData(){
+  const st = S(), d = derive(st), L = cur.lines || [];
+  const houses = new Set(d.persons.map(p => p.street + '|' + p.house)).size;
+  const used = new Set(st.entries.map(e => e.ln).filter(x => x != null));
+  const maxLn = used.size ? Math.max(...used) : -1, gaps = [];
+  for (let j = 0; j <= maxLn; j++) if (L[j] && L[j][1] && !used.has(j)) gaps.push(j + 1);
+  $('dsum').innerHTML = `<span><b>${d.persons.length}</b>Personen und Firmen</span><span><b>${houses}</b>Häuser</span><span><b>${d.notes.length}</b>Vermerke</span><span><b>${used.size}</b>von ${L.length} Druckzeilen mit Eintrag</span>`;
+  const noIndent = L.length && L.every(l => l[1]);
+  $('dgaps').textContent = !used.size ? '' : gaps.length
+    ? `Zeilen ohne Eintrag bis zur letzten erfassten Zeile: ${gaps.join(', ')}.` + (noIndent ? ' Dieses Buch hat keinen Einzug, darum sind Fortsetzungszeilen mitgezählt.' : '')
+    : 'Bis zur letzten erfassten Zeile hat jede Zeile, mit der ein Eintrag beginnen kann, einen Eintrag.';
+  const heads = ['Nr.', 'Zeile', 'Straße', 'Haus', 'Geb.', 'Stockw.', 'E/V', 'Nachname', 'Vorname', 'Beruf, Stand, Rest', 'Wohnt im Haus'];
+  $('dtab').innerHTML = `<thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>`
+    + (d.persons.length ? d.persons.map(p => `<tr>${td('Nr.', p.n, 'n')}${td('Zeile', p.ln != null ? p.ln + 1 : '', 'n')}${td('Straße', p.street || '?')}${td('Haus', p.house || '?')}${td('Geb.', p.bldg)}${td('Stockw.', p.floor + (p.use ? ' · ' + p.use : ''))}${td('E/V', p.ev, p.evDerived ? 'dv' : '')}${td('Nachname', p.sur + (p.ditto ? ' (aus —)' : ''))}${td('Vorname', p.given)}${td('Beruf, Stand, Rest', p.rest)}${td('Wohnt im Haus', p.lives + (p.alt ? ' · ' + p.alt : ''), p.lives === 'nein' ? 'no' : '')}</tr>`).join('')
+      : `<tr><td colspan="11">Noch keine Personen.</td></tr>`) + '</tbody>';
+  $('ntab').innerHTML = `<thead><tr><th>Nr.</th><th>Straße</th><th>Haus</th><th>Art</th><th>Text</th></tr></thead><tbody>`
+    + (d.notes.length ? d.notes.map(n => `<tr>${td('Nr.', n.n, 'n')}${td('Straße', n.street)}${td('Haus', n.house)}${td('Art', n.type)}${td('Text', n.text)}</tr>`).join('')
+      : `<tr><td colspan="5">Keine.</td></tr>`) + '</tbody>';
+  $('json').textContent = JSON.stringify(exportObj(st, d), null, 2);
+}
+function exportObj(st, d){
+  return {
+    schema: 'adressbuch-II-ra/v1-test',
+    task: {task_id: cur.id, year: cur.year, pdf_file: cur.pdf, pdf_page: cur.pdfPage, book_page_printed: cur.bookPage, column: cur.col, place: cur.place, layout_profile: cur.profile, printed_lines_detected: (cur.lines || []).length},
+    ra_id: RAID, active_seconds: st.seconds,
+    column_head: {start_street_raw: st.head.street, start_house_number_raw: st.head.house, start_dwelling_qualifier_raw: st.head.floor,
+      first_entry_continues: st.head.contFirst, last_entry_continues: st.head.contLast, column_flags: st.head.flags, ra_comment: st.head.comment},
+    entries: st.entries.map((e, i) => Object.assign({entry_order: i + 1, entry_type: e.type, raw_entry_text: e.raw, printed_line: e.ln != null ? e.ln + 1 : null, shares_printed_entry_with_previous: !!e.same}, e.f, {uncertain: !!e.unc})),
+    derived_persons: d.persons.map(p => ({entry_order: p.n, printed_line: p.ln != null ? p.ln + 1 : null, street_context_raw: p.street, house_number_context_raw: p.house,
+      building_part_context: p.bldg, floor_context: p.floor, premises_qualifier: p.use, owner_marker: p.ev, owner_marker_derived: p.evDerived,
+      surname_resolved: p.sur, given_name_raw: p.given, occupation_raw: p.rest, resides_at_this_house: p.lives}))
+  };
+}
+
+/* ---------- scan viewer: column with ruler and line marks, or pages to leaf back through ---------- */
+const scan = $('scan'), frame = $('frame'), img = $('img'), ruler = $('ruler'), line = $('line');
+let ruleOn = true;
+function applyZoom(){ frame.style.width = Math.round(scan.clientWidth * zoom) + 'px'; }
+function placeRuler(){
+  const L = cur.lines || [], show = ruleOn && view === 'col' && L.length > 0;
+  ruler.hidden = !show;
+  if (!show) return;
+  const j = Math.min(L.length - 1, Math.max(0, S().ruler.line | 0)), h = cur.lineH || 0.014;
+  ruler.style.top = ((L[j][0] - h * 0.58) * 100) + '%';
+  ruler.style.height = (h * 1.16 * 100) + '%';
+}
+function renderTicks(){
+  const box = $('ticks'), L = cur.lines || [];
+  if (view !== 'col' || !L.length){ box.innerHTML = ''; return; }
+  const first = new Map();
+  S().entries.forEach((e, i) => { if (e.ln != null && L[e.ln] && !first.has(e.ln)) first.set(e.ln, i + 1); });
+  box.innerHTML = [...first].map(([ln, n]) => `<span class="tick" style="top:${(L[ln][0] * 100).toFixed(3)}%">${n}</span>`).join('');
+}
+function scrollToLine(){
+  const L = cur.lines || [];
+  if (view !== 'col' || !L.length || !img.naturalWidth) return;
+  const y = frame.offsetTop + L[Math.min(L.length - 1, S().ruler.line)][0] * frame.offsetHeight;
+  scan.scrollTop = Math.max(0, y - scan.clientHeight * 0.35);
+}
+function setLine(j, scroll){
+  const L = cur.lines || []; if (!L.length) return;
+  S().ruler.line = Math.min(L.length - 1, Math.max(0, j)); placeRuler();
+  if (scroll) scrollToLine();
+  clearTimeout(saveT); saveT = setTimeout(save, 400);
+}
+function nearestLine(fy){
+  const L = cur.lines; let b = 0;
+  for (let j = 1; j < L.length; j++) if (Math.abs(L[j][0] - fy) < Math.abs(L[b][0] - fy)) b = j;
+  return b;
+}
+function showView(v){
+  view = v; zoom = 1;
+  frame.classList.toggle('col', v === 'col');
+  const pg = cur.pages[pageIdx];
+  img.src = v === 'col' ? cur.img : v === 'prev' ? cur.prev : pg.img;
+  img.alt = v === 'col' ? 'Scan der Spalte' : v === 'prev' ? 'Scan der Vorspalte' : `Scan der Seite ${pg.printed}`;
+  $('vcap').textContent = v === 'col' ? `${cur.year}, gedruckte S. ${cur.bookPage}, Spalte ${cur.col} (PDF-S. ${cur.pdfPage})`
+    : v === 'prev' ? `Vorspalte: ${cur.prevLabel}. Unten steht, was am Ende der Vorspalte gilt: Straße, Haus, Stockwerk.`
+    : pageIdx === 0 ? `S. ${pg.printed}: die Seite der Aufgabe, die Spalte ist gelb markiert. Oben der Kolumnentitel.`
+    : `S. ${pg.printed}: ${pageIdx === 1 ? 'eine Seite' : pageIdx + ' Seiten'} zurück (PDF-S. ${pg.pdf}).`;
+  $('pnav').hidden = v !== 'page';
+  $('p-lab').textContent = `S. ${pg.printed}`;
+  $('p-back').disabled = pageIdx >= cur.pages.length - 1;
+  $('p-fwd').disabled = pageIdx <= 0;
+  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  applyZoom(); placeRuler(); renderTicks();
+  if (v === 'col') scrollToLine(); else scan.scrollTop = v === 'prev' ? scan.scrollHeight : 0;
+}
+img.addEventListener('load', () => { if (view === 'col') scrollToLine(); else if (view === 'prev') scan.scrollTop = scan.scrollHeight; });
+let drag = null;
+scan.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; drag = {x: ev.clientX, y: ev.clientY, l: scan.scrollLeft, t: scan.scrollTop, moved: false, type: ev.pointerType}; scan.setPointerCapture(ev.pointerId); });
+scan.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4){ drag.moved = true; scan.classList.add('drag'); }
+  if (drag.moved){ scan.scrollLeft = drag.l - dx; scan.scrollTop = drag.t - dy; }
+});
+scan.addEventListener('pointerup', ev => {
+  const d = drag; drag = null; scan.classList.remove('drag');
+  if (!d || d.moved || view !== 'col' || !(cur.lines && cur.lines.length)) return;
+  const r = frame.getBoundingClientRect();
+  if (ev.clientY < r.top || ev.clientY > r.bottom || ev.clientX < r.left || ev.clientX > r.right) return;
+  setLine(nearestLine((ev.clientY - r.top) / r.height), false);
+  if (d.type === 'mouse') line.focus({preventScroll: true});
+});
+scan.addEventListener('pointercancel', () => { drag = null; scan.classList.remove('drag'); });
+scan.addEventListener('wheel', ev => {
+  if (!ev.ctrlKey) return;
+  ev.preventDefault();
+  const r = scan.getBoundingClientRect(), fx = (ev.clientX - r.left + scan.scrollLeft) / frame.offsetWidth, fy = (ev.clientY - r.top + scan.scrollTop) / frame.offsetHeight;
+  zoom = Math.min(5, Math.max(0.5, zoom * (ev.deltaY < 0 ? 1.12 : 1 / 1.12))); applyZoom();
+  scan.scrollLeft = fx * frame.offsetWidth - (ev.clientX - r.left); scan.scrollTop = fy * frame.offsetHeight - (ev.clientY - r.top);
+}, {passive: false});
+$('z-in').onclick = () => { zoom = Math.min(5, zoom * 1.25); applyZoom(); };
+$('z-out').onclick = () => { zoom = Math.max(0.5, zoom / 1.25); applyZoom(); };
+$('z-fit').onclick = () => { zoom = 1; applyZoom(); if (view === 'col') scrollToLine(); };
+$('z-rule').onclick = e => { ruleOn = !ruleOn; e.currentTarget.setAttribute('aria-pressed', ruleOn); placeRuler(); };
+$('views').addEventListener('click', ev => { const b = ev.target.closest('button[data-v]'); if (b) showView(b.dataset.v); });
+$('p-back').onclick = () => { if (pageIdx < cur.pages.length - 1){ pageIdx++; showView('page'); } };
+$('p-fwd').onclick = () => { if (pageIdx > 0){ pageIdx--; showView('page'); } };
+const scanObs = new ResizeObserver(() => { applyZoom(); if (view === 'col') scrollToLine(); }); scanObs.observe(scan);
+
+/* ---------- entry list events ---------- */
+const list = $('entries');
+function closeMenus(except){ list.querySelectorAll('details.more[open]').forEach(x => { if (x !== except) x.open = false; }); }
+function flash(i){
+  const li = list.querySelector(`.ent[data-i="${i}"]`); if (!li) return;
+  li.scrollIntoView({block: 'nearest'}); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1700);
+}
+/* a line no longer used and before the ruler: put the ruler back there */
+function freeLine(old){
+  const st = S();
+  if (old == null || st.entries.some(x => x.ln === old)) return;
+  if (old < st.ruler.line && !st.entries.some(x => x.ln != null && x.ln > old)) setLine(old, true);
+}
+list.addEventListener('input', ev => {
+  const t = ev.target, li = t.closest('.ent'); if (!li || t.dataset.k !== 'raw') return;
+  const e = S().entries[+li.dataset.i]; e.raw = t.value; e.f = parseAs(e.type, e.raw).f; touch();
+});
+list.addEventListener('change', ev => {
+  const t = ev.target, li = t.closest('.ent'); if (!li) return;
+  const st = S(), i = +li.dataset.i, e = st.entries[i];
+  if (t.dataset.k === 'unc'){ e.unc = t.checked; li.classList.toggle('unc', e.unc); touch(); }
+  else if (t.dataset.k === 'same'){
+    e.same = t.checked;
+    if (e.same && i > 0){ const old = e.ln; e.ln = st.entries[i - 1].ln ?? e.ln; if (old !== e.ln) freeLine(old); }
+    lastAdded = -1; renderList(); renderTicks(); touch();
+  }
+  else if (t.classList.contains('ty')){
+    e.type = t.value; e.f = parseAs(e.type, e.raw).f;
+    if (HEADER_TYPES.includes(e.type)) e.same = false;
+    renderList(); touch(); list.querySelector(`.ent[data-i="${i}"] .ty`)?.focus();
+  }
+});
+/* Enter in a row: only a house number typed in front splits the row again; otherwise the chosen type stays */
+function finishRow(i){
+  const st = S(), e = st.entries[i], parts = parseLine(e.raw);
+  if (parts.length > 1){
+    const tgt = parts.find(p => p.type === 'person' || p.type === 'firm');
+    parts.forEach(p => { p.unc = e.unc; p.ln = e.ln; });
+    if (e.same && tgt) tgt.same = true;
+    st.entries.splice(i, 1, ...parts); lastAdded = -1;
+  } else e.f = parseAs(e.type, e.raw).f;
+  renderList(); renderTicks(); touch();
+}
+list.addEventListener('keydown', ev => {
+  if (!ev.target.classList.contains('raw')) return;
+  if (ev.key === 'Enter'){ ev.preventDefault(); finishRow(+ev.target.closest('.ent').dataset.i); line.focus(); }
+  else if (ev.key === 'Escape'){ ev.preventDefault(); line.focus(); }
+});
+list.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-a]'); if (!b) return;
+  const st = S(), i = +b.closest('.ent').dataset.i, a = b.dataset.a, e = st.entries[i];
+  if (a === 'goto'){ if (e.ln != null){ if (view !== 'col') showView('col'); setLine(e.ln, true); } return; }
+  if (a === 'del'){ const old = e.ln; st.entries.splice(i, 1); freeLine(old); }
+  if (a === 'up' && i > 0) st.entries.splice(i - 1, 0, st.entries.splice(i, 1)[0]);
+  if (a === 'down' && i < st.entries.length - 1) st.entries.splice(i + 1, 0, st.entries.splice(i, 1)[0]);
+  lastAdded = -1; renderList(); renderTicks(); touch();
+});
+/* the row menu floats above the list (position: fixed), so it follows its row when the list scrolls */
+function placeMenu(d){
+  const m = d.querySelector('.menu'), r = d.querySelector('summary').getBoundingClientRect(), w = $('listwrap').getBoundingClientRect();
+  if (r.bottom < Math.max(0, w.top) || r.top > Math.min(innerHeight, w.bottom)){ d.open = false; return; }
+  const mh = m.offsetHeight, mw = m.offsetWidth;
+  const top = r.bottom + mh + 8 > innerHeight ? r.top - mh - 4 : r.bottom + 4;
+  m.style.top = Math.max(4, top) + 'px';
+  m.style.left = Math.max(4, Math.min(innerWidth - mw - 4, r.right - mw)) + 'px';
+}
+const placeMenus = () => list.querySelectorAll('details.more[open]').forEach(placeMenu);
+list.addEventListener('toggle', ev => {
+  const d = ev.target;
+  if (!d.classList || !d.classList.contains('more') || !d.open) return;
+  closeMenus(d); placeMenu(d);
+}, true);
+document.addEventListener('click', ev => { if (!ev.target.closest('details.more')) closeMenus(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && list.querySelector('details.more[open]')){ closeMenus(); } });
+document.addEventListener('scroll', placeMenus, {passive: true, capture: true});
+addEventListener('resize', placeMenus);
+
+/* ---------- composer: Enter takes the line at the ruler, Shift+Enter adds a person to the entry before ---------- */
+function insertAt(st, ln){
+  for (let k = 0; k < st.entries.length; k++){ const e = st.entries[k]; if (e.ln != null && e.ln > ln) return k; }
+  return st.entries.length;
+}
+function commit(shared){
+  const st = S(), parts = parseLine(line.value);
+  if (!parts.length) return;
+  const L = cur.lines || [];
+  let at, ln;
+  if (shared && st.entries.length){
+    const base = lastAdded >= 0 && lastAdded < st.entries.length ? lastAdded : st.entries.length - 1;
+    at = base + 1;
+    while (at < st.entries.length && st.entries[at].same) at++;
+    ln = st.entries[base].ln ?? null;
+    const tgt = parts.find(p => !HEADER_TYPES.includes(p.type)) || parts[0];
+    tgt.same = true;
+  } else {
+    ln = L.length ? Math.min(L.length - 1, st.ruler.line) : null;
+    at = ln == null ? st.entries.length : insertAt(st, ln);
+  }
+  parts.forEach(p => { p.ln = ln; });
+  st.entries.splice(at, 0, ...parts);
+  let k = parts.length - 1; while (k > 0 && !['person', 'firm'].includes(parts[k].type)) k--;
+  lastAdded = at + k;
+  line.value = '';
+  if (!shared && ln != null){ st.ruler.line = nextFree(cur, st, ln); placeRuler(); scrollToLine(); }
+  renderList(); renderTicks(); touch();
+  flash(at + k);
+}
+line.addEventListener('keydown', ev => {
+  if (ev.key === 'Enter'){ ev.preventDefault(); commit(ev.shiftKey); }
+  else if (ev.key === 'ArrowUp' && !line.value){
+    ev.preventDefault();
+    const raws = list.querySelectorAll('.raw'); if (!raws.length) return;
+    const i = lastAdded >= 0 && lastAdded < raws.length ? lastAdded : raws.length - 1;
+    raws[i].focus();
+  }
+});
+document.addEventListener('keydown', ev => {
+  lastAct = Date.now();
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && view === 'col'){ ev.preventDefault(); setLine(S().ruler.line + (ev.key === 'ArrowDown' ? 1 : -1), true); }
+});
+$('chars').innerHTML = CHARS.map(c => `<button type="button" tabindex="-1" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+$('chars').addEventListener('mousedown', ev => ev.preventDefault());
+$('chars').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-c]'); if (!b) return;
+  let el = document.activeElement;
+  if (!el || el.tagName !== 'INPUT' || el.type === 'checkbox') el = line;
+  const s = el.selectionStart ?? el.value.length, e2 = el.selectionEnd ?? s;
+  el.value = el.value.slice(0, s) + b.dataset.c + el.value.slice(e2);
+  el.focus(); el.setSelectionRange(s + b.dataset.c.length, s + b.dataset.c.length);
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+});
+document.querySelector('.head').addEventListener('input', ev => {
+  const k = ev.target.dataset.h; if (!k) return;
+  S().head[k] = ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value; touch();
+});
+$('flags').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-f]'); if (!b) return;
+  const fl = S().head.flags, k = b.dataset.f, on = !fl.includes(k);
+  if (on) fl.push(k); else fl.splice(fl.indexOf(k), 1);
+  b.setAttribute('aria-pressed', on); touch();
+});
+let armT = 0;
+$('reset').addEventListener('click', ev => {
+  const b = ev.currentTarget;
+  if (!b.classList.contains('armed')){ b.classList.add('armed'); b.textContent = 'Wirklich leeren?'; armT = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Aufgabe leeren'; }, 4000); return; }
+  clearTimeout(armT); b.classList.remove('armed'); b.textContent = 'Aufgabe leeren';
+  states[cur.id] = fresh(cur, false); lastAdded = -1; save(); renderAll(); line.focus();
+});
+document.querySelector('.tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('.tab'); if (!b) return;
+  pane = b.dataset.p;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === b));
+  ['entry', 'data', 'rules'].forEach(p => { $('pane-' + p).hidden = p !== pane; });
+  if (pane === 'data') renderData();
+});
+$('copy').addEventListener('click', async ev => {
+  const b = ev.currentTarget, txt = $('json').textContent;
+  try { await navigator.clipboard.writeText(txt); b.textContent = 'Kopiert'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('json')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = 'Markiert, mit Strg+C kopieren'; }
+  setTimeout(() => { b.textContent = 'JSON kopieren'; }, 2500);
+});
+$('tasks').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-t]'); if (!b) return;
+  save(); cur = MYTASKS.find(t => t.id === b.dataset.t); pageIdx = 0; lastAdded = -1; $('substat').hidden = true; renderAll();
+});
+
+/* ---------- Abgeben: the task as a JSON file; also sent to SUBMIT_URL when one is set ---------- */
+function stamp(){ const d = new Date(), q = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${q(d.getMonth() + 1)}${q(d.getDate())}-${q(d.getHours())}${q(d.getMinutes())}`; }
+/* inside the Claude viewer a file is saved through its downloads capability; on a normal web page (GitHub Pages) through a download link */
+const IN_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
+let dlCap = null;
+if (IN_CLAUDE){ try { window.claude.use('downloads').then(d => { dlCap = d; }, () => {}); } catch (e) {} }
+async function saveFile(name, txt){
+  if (IN_CLAUDE){
+    if (!dlCap) return 'unavailable';
+    try { await dlCap.save({filename: name, data: txt}); return 'saved'; }
+    catch (e) { return e && e.code === 'declined' ? 'declined' : 'unavailable'; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  return 'saved';
+}
+async function submitTask(){
+  const st = S(), say = t => { $('substat').textContent = t; $('substat').hidden = false; };
+  if (cur.practice){ say('Das Beispiel wird nicht abgegeben.'); return; }
+  if (!st.entries.length){ say('Noch keine Einträge.'); return; }
+  const first = st.entries[0];
+  if (!String(st.head.street || '').trim() && !(first && first.type === 'street_header')){ say('Bitte zuerst „Straße am Anfang“ eintragen (Pflichtfeld).'); $('h-street').focus(); return; }
+  const when = new Date();
+  const obj = Object.assign({app_version: APP_VERSION, submitted_at: when.toISOString()}, exportObj(st, derive(st)));
+  const txt = JSON.stringify(obj, null, 2), name = `${RAID}_${cur.id}_${stamp()}.json`;
+  const saved = await saveFile(name, txt);
+  let sent = false;
+  if (SUBMIT_URL){
+    say('Wird gesendet …');
+    try {
+      const r = await fetch(SUBMIT_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: txt});
+      const j = await r.json();
+      sent = !!j.ok;
+    } catch (e) { sent = false; }
+  }
+  if (saved !== 'saved' && !sent){
+    say(saved === 'declined' ? 'Speichern abgebrochen; die Aufgabe ist nicht abgegeben.' : 'In dieser Ansicht lässt sich keine Datei speichern. Bitte die Seite über den Link im Browser öffnen.');
+    return;
+  }
+  st.submitted = when.toISOString(); save(); renderTasks();
+  if (sent) say(`Abgegeben und gesendet ${hhmm()}.` + (saved === 'saved' ? ` Eine Kopie liegt in den Downloads (${name}).` : ''));
+  else if (SUBMIT_URL) say(`Abgegeben ${hhmm()}, aber das Senden hat nicht geklappt. Bitte die Datei ${name} aus den Downloads per E-Mail schicken.`);
+  else say(`Abgegeben ${hhmm()}. Die Datei ${name} ist heruntergeladen; bitte per E-Mail zurückschicken.`);
+}
+$('submit').addEventListener('click', submitTask);
+
+/* ---------- clock: counts only while the page is visible and in use ---------- */
+function tick(){
+  const st = S();
+  if (document.visibilityState === 'visible' && Date.now() - lastAct < 120000) st.seconds++;
+  $('clock').textContent = Math.floor(st.seconds / 60) + ':' + String(st.seconds % 60).padStart(2, '0');
+  if (st.seconds % 15 === 0 && Date.now() - lastAct < 120000) save();
+}
+document.addEventListener('pointerdown', () => { lastAct = Date.now(); });
+
+function renderAll(){
+  PROFILE = cur.profile || '';
+  renderTasks(); renderHead(); renderList(); showView('col');
+  if (pane === 'data') renderData();
+}
+function start(data){
+  if (data && data.v === 2){
+    if (data.states) states = data.states;
+    if (data.cur) cur = MYTASKS.find(t => t.id === data.cur) || cur;
+  }
+  renderAll();
+  setInterval(tick, 1000);
+  window.claude?.hot?.snapshot?.(() => ({v: 2, states, cur: cur.id}));
+}
+window.__test = {parseLine, derive, fresh, takeMarkers, splitQual, S: () => S(), tasks: TASKS, cur: () => cur, setProfile: p => { PROFILE = p; }};
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
