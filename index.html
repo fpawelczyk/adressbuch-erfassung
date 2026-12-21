@@ -146,8 +146,8 @@ button{cursor:pointer}
       <summary>Spaltenkopf <span class="sub">was am Anfang der Spalte gilt</span></summary>
       <div class="hgrid">
         <label class="f l"><span>Straße am Anfang <i aria-hidden="true">*</i></span><input id="h-street" data-h="street" spellcheck="false" autocomplete="off" aria-required="true"></label>
-        <label class="f s"><span>Haus am Anfang</span><input id="h-house" data-h="house" spellcheck="false" autocomplete="off"></label>
-        <label class="f s"><span>Stockw. am Anfang</span><input id="h-floor" data-h="floor" spellcheck="false" autocomplete="off"></label>
+        <label class="f s"><span>Haus am Anfang</span><input id="h-house" data-h="house" spellcheck="false" autocomplete="off" placeholder="nur ohne Nr. oben" title="Nur ausfüllen, wenn die Spalte mitten in einem Haus beginnt und oben keine Hausnummer gedruckt ist."></label>
+        <label class="f s"><span>Stockw. am Anfang</span><input id="h-floor" data-h="floor" spellcheck="false" autocomplete="off" placeholder="meist leer"></label>
       </div>
       <p class="reqnote" id="reqnote">* Pflichtfeld, außer die Spalte beginnt mit einer Straße. Die Straße steht meist im Kolumnentitel; sonst unten in der „Vorspalte“ oder unter „Seite“ zurückblättern bis zur letzten Straßenüberschrift.</p>
       <div class="checks">
@@ -276,7 +276,7 @@ dl.abbr dd{margin:0}
       <ol class="rules">
         <li><b>Wörtlich tippen.</b> Schreibweise, Abkürzungen, Satzzeichen und Diakritika wie gedruckt. Nichts auflösen, nichts verbessern: „A.. Werkf.“ bleibt so. Auch die Marken: „S.K.“ bleibt „S.K.“, „S. K.“ bleibt „S. K.“.</li>
         <li><b>Ein Eintrag je Person, Firma, Straße oder Vermerk.</b> Eine Hausnummer vorn trennt die App selbst als eigenen Eintrag ab.</li>
-        <li><b>Zeilenumbruch.</b> Teile mit einem Leerzeichen verbinden. Ein Trennstrich am Zeilenende fällt weg, wenn es klein weitergeht („Sa-/piehaplatz“ → „Sapiehaplatz“), und bleibt, wenn es groß weitergeht („Berliner-/Strasse“ → „Berliner-Strasse“).</li>
+        <li><b>Zeilenumbruch.</b> Ein Eintrag über zwei Zeilen wird ein Eintrag in der App, auch eine Adresse in Klammern auf der nächsten Zeile („17Szafarkiewicz, Professor, E. (Schützenstr. No. 20).“). Teile mit einem Leerzeichen verbinden. Ein Trennstrich am Zeilenende fällt weg, wenn es klein weitergeht („Sa-/piehaplatz“ → „Sapiehaplatz“), und bleibt, wenn es groß weitergeht („Berliner-/Strasse“ → „Berliner-Strasse“).</li>
         <li><b>Satzzeichen am Ende</b> eines Eintrags (Punkt oder Komma) dürfen fehlen; der Vergleich wertet sie nicht.</li>
         <li><b>Wiederholungszeichen</b> („—“, „,,“) tippen wie gedruckt.</li>
         <li><b>1876:</b> Die Hausnummer steht ohne Punkt direkt vor dem Namen („5Daszewski“), das E. am Ende der Zeile. So tippen, wie gedruckt; die App trennt die Nummer selbst ab.</li>
@@ -286,6 +286,8 @@ dl.abbr dd{margin:0}
         <li><b>Lineal.</b> Das Lineal zeigt die Zeile, die als nächste dran ist. Nach Enter steht links neben der Zeile die Nummer des Eintrags, und das Lineal springt zur nächsten Zeile, mit der ein neuer Eintrag beginnt. Eine Zeile ohne Nummer ist noch nicht erfasst. Ein Klick ins Bild setzt das Lineal auf diese Zeile; ein dort getippter Eintrag wird an der richtigen Stelle der Liste eingefügt.</li>
         <li><b>Handschrift, Stempel, Bleistift</b> nicht abtippen, nur oben unter den Auffälligkeiten ankreuzen.</li>
         <li><b>Spaltenwechsel.</b> Ein Eintrag gehört zur Spalte, in der er endet. Läuft der letzte Eintrag unten weiter: hier weglassen und ankreuzen. Beginnt der erste in der Vorspalte: hier vollständig tippen und ankreuzen.</li>
+        <li><b>Eigentümer sind Personen.</b> Ein Eintrag mit „E.“ und Namen bleibt „Person“ (Behörde, Firma, Kirche: „Firma/Institution“); das „E.“ einfach mittippen. „E.-Verweis (wie vor.)“ nur für Zeilen ohne eigenen Namen, etwa „E. wie vor.“ oder „E. wie ad 11.“.</li>
+        <li><b>Akzente.</b> Auch nicht-polnische wie gedruckt („Jaffé“); die Zeichen stehen in der Leiste unter dem Eingabefeld. Fehlt eins: Grundbuchstaben tippen und „unsicher“ markieren.</li>
         <li><b>Art prüfen.</b> Stimmt die Art des Eintrags (Person, Haus, Straße, Firma, …)? Mehr ist nicht zu prüfen; Nachname, Vorname und Beruf trennt später der Code.</li>
       </ol>
       <h3>Abkürzungen aus den Anmerkungen der Bücher</h3>
@@ -340,10 +342,10 @@ const ASSIGN = {
 };
 /* Später für die RAs: Adresse der Google-Apps-Script-Web-App. Leer = „Abgeben“ lädt nur die Datei herunter. */
 const SUBMIT_URL = '';
-const APP_VERSION = 'test-2026-12-10c';
-const TYPES = [['person','Person'],['house_header','Haus'],['street_header','Straße'],['firm','Firma/Institution'],['owner_reference','Eigentümer-Verweis'],['cross_reference','Verweis'],['vacancy','Hausvermerk'],['advertisement','Werbung'],['unknown','Unklar']];
+const APP_VERSION = 'test-2026-12-21a';
+const TYPES = [['person','Person'],['house_header','Haus'],['street_header','Straße'],['firm','Firma/Institution'],['owner_reference','E.-Verweis (wie vor.)'],['cross_reference','Verweis (s. …)'],['vacancy','Hausvermerk'],['advertisement','Werbung'],['unknown','Unklar']];
 const FLAGS = [['cut','Text beschnitten'],['blur','Schatten / unscharf'],['stamp','Stempel'],['hand','Handschrift'],['ad','Werbung'],['foreign','Fremder Inhalt']];
-const CHARS = ['ą','ć','ę','ł','ń','ó','ś','ź','ż','Ł','Ś','Ż','Ź','Ć','ß','„','“','—',',,','#'];
+const CHARS = ['ą','ć','ę','ł','ń','ó','ś','ź','ż','Ł','Ś','Ż','Ź','Ć','ß','é','è','à','ç','ä','ö','ü','Ä','Ö','Ü','„','“','—',',,','#'];
 
 /* ---------- splitting rules (the same rules would later run on model output; the RA does not see them) ---------- */
 const UP = 'A-ZÄÖÜŁŚŻŹĆŃ', LO = 'a-zäöüßąćęłńóśźż';
@@ -419,14 +421,18 @@ function guessType(s){
   if (DIST.test(s)) return 'street_header';
   const mk = takeMarkers(s);
   if (OREF.test(mk.rest)) return 'owner_reference';
-  const sa = splitAlt(mk.rest), h = sa.head;
+  const sa = splitAlt(mk.rest), h = fixStop(sa.head);
   if (!h.includes(',')){
     if (/^\(?\s*w(?:ohnt\b|\.)/.test(sa.alt)) return 'person';      /* "E. Freudenreich (w. in Plewisk)": only people live somewhere */
     return (!mk.ev && !mk.floor && STREETLIKE.test(h)) ? 'street_header' : 'firm';
   }
   return 'person';
 }
+/* "Wazlak. Maur." typed with a full stop: read it as "Wazlak, Maur." (raw text stays as typed) */
+const STOPSPLIT = /^((?:—|–|,,|„)\s+)?(?!(?:Gebr|Königl|Kgl|Wwe|Frau|Fräul|Kath|Evang|Städt|Kaiserl)\.)([A-ZÄÖÜŁŚŻŹĆŃ][a-zäöüßąćęłńóśźżéè-]{2,})\.\s+(?=[^\s,]+\.(?:\s|,|$))/;
+function fixStop(h){ return h.includes(',') && !/^[^,]*\.\s/.test(h) ? h : h.replace(STOPSPLIT, (m, d, w) => (d || '') + w + ', '); }
 function splitPerson(head){
+  head = fixStop(head);
   const segs = head.split(/\s*,\s*/).filter(x => x !== '');
   const dm = (segs[0] || '').match(/^(—|–|,,|„|")\s+(.+)$/);
   if (dm) segs.splice(0, 1, dm[1], dm[2]);
@@ -461,7 +467,12 @@ function parseAs(type, s){
       const p = splitPerson(sa.head);
       if (p.ev && !f.owner_marker_raw) f.owner_marker_raw = p.ev;
       f.surname_raw = p.sur; f.given_name_raw = p.given; f.occupation_raw = p.occ;
-    } else f.name_raw = sa.head;
+    } else {
+      let nm = sa.head;
+      const em = nm.match(/,?\s*(E|V)\.$/);
+      if (em && nm.length > em[0].length && !f.owner_marker_raw){ f.owner_marker_raw = em[1] + '.'; nm = nm.slice(0, -em[0].length).trim(); }
+      f.name_raw = nm;
+    }
   }
   return {f, extra, raw};
 }
