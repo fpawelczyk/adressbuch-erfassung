@@ -14,7 +14,7 @@ Transcription page for section II of the Poznań Adressbücher. Everything runs 
 - `https://YOUR-NAME.github.io/adressbuch-erfassung/?ra=koautor1`
 - `https://YOUR-NAME.github.io/adressbuch-erfassung/?ra=koautor2`
 
-Both links get the same three tasks: the 1905 example (for practice, cannot be submitted) and the two random columns, 1876 p. 20 column 1 and 1913 p. 210* column 2.
+Both links get the same six tasks: the 1905 example (for practice, cannot be submitted) and five random columns drawn on 21 Dec 2026 (seed 20261221): 1886 p. 80* col. 1, 1914 p. *3 col. 3, 1911 p. 78* col. 3, 1895 p. *85 col. 1 (right half of a double-page scan) and 1917 p. *75 col. 2. The first round (1876 p. 20 col. 1, 1913 p. 210* col. 2) is done and no longer on the links; the link without a code (test mode) still shows all tasks.
 Without `?ra=…` the page opens in test mode with all four tasks (for you).
 
 Drafts are stored per link in the browser, so each person should stay on the same computer and browser until they have submitted.
@@ -23,8 +23,8 @@ Drafts are stored per link in the browser, so each person should stay on the sam
 
 1. Open their link on a laptop (Chrome, Firefox, Edge or Safari) and read the tab **Regeln** ("So geht's").
 2. Optionally, try the example task.
-3. For each random column: fill in "Straße am Anfang", type the column, click **Abgeben**. A file such as `koautor1_1876-p022-c1_20261210-1530.json` is downloaded.
-4. Email the two files back.
+3. For each random column: fill in "Straße am Anfang", type the column, click **Abgeben**. A file such as `koautor1_1886-p080-c1_20261222-1530.json` is downloaded.
+4. Email the five files back.
 
 ## Changing names or tasks
 
@@ -32,7 +32,7 @@ Open `index.html` on GitHub, click the pencil icon, find `const ASSIGN = {` near
 
 ## Note
 
-The repository and the page are public: anyone with the link can open them. The scans are 1876–1913 prints from the Wielkopolska Biblioteka Cyfrowa; their terms for re-hosting have not been checked yet. You can delete the repository after the test (Settings → Danger Zone).
+The repository and the page are public: anyone with the link can open them. The scans are 1876–1917 prints from the Wielkopolska Biblioteka Cyfrowa; their terms for re-hosting have not been checked yet. You can delete the repository after the test (Settings → Danger Zone).
 
 ## Later, for the RAs: automatic upload to Google Drive (optional, about 10 minutes)
 
