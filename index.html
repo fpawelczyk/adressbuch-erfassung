@@ -146,7 +146,7 @@ button{cursor:pointer}
       <summary>Spaltenkopf <span class="sub">was am Anfang der Spalte gilt</span></summary>
       <div class="hgrid">
         <label class="f l"><span>Straße am Anfang <i aria-hidden="true">*</i></span><input id="h-street" data-h="street" spellcheck="false" autocomplete="off" aria-required="true"></label>
-        <label class="f s"><span>Haus am Anfang</span><input id="h-house" data-h="house" spellcheck="false" autocomplete="off" placeholder="nur ohne Nr. oben" title="Nur ausfüllen, wenn die Spalte mitten in einem Haus beginnt und oben keine Hausnummer gedruckt ist."></label>
+        <label class="f s"><span>Haus am Anfang</span><input id="h-house" data-h="house" spellcheck="false" autocomplete="off" placeholder="meist leer" title="Nur ausfüllen, wenn die Spalte mitten in einem Haus beginnt und oben keine Hausnummer gedruckt ist."></label>
         <label class="f s"><span>Stockw. am Anfang</span><input id="h-floor" data-h="floor" spellcheck="false" autocomplete="off" placeholder="meist leer"></label>
       </div>
       <p class="reqnote" id="reqnote">* Pflichtfeld, außer die Spalte beginnt mit einer Straße. Die Straße steht meist im Kolumnentitel; sonst unten in der „Vorspalte“ oder unter „Seite“ zurückblättern bis zur letzten Straßenüberschrift.</p>
@@ -207,8 +207,8 @@ button{cursor:pointer}
 
 <style>
 .composer{flex:none;background:var(--bg);border-top:2px solid var(--blue);padding:8px 16px 10px}
-.chars{display:flex;gap:4px;margin-bottom:7px;overflow-x:auto;padding-bottom:2px}
-.chars button{flex:none;min-width:32px;height:34px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:var(--panel);font:500 17px Literata,Georgia,serif}
+.chars{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
+.chars button{flex:none;min-width:26px;height:28px;padding:0 4px;border:1px solid var(--line);border-radius:5px;background:var(--panel);font:500 16px Literata,Georgia,serif}
 #line{width:100%;height:46px;padding:0 12px;border:2px solid var(--line);border-radius:6px;background:var(--field);font:500 19px/1.2 Literata,Georgia,serif}
 #line:focus{border-color:var(--blue);outline:none}
 .hint{margin:5px 0 0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -287,7 +287,7 @@ dl.abbr dd{margin:0}
         <li><b>Handschrift, Stempel, Bleistift</b> nicht abtippen, nur oben unter den Auffälligkeiten ankreuzen.</li>
         <li><b>Spaltenwechsel.</b> Ein Eintrag gehört zur Spalte, in der er endet. Läuft der letzte Eintrag unten weiter: hier weglassen und ankreuzen. Beginnt der erste in der Vorspalte: hier vollständig tippen und ankreuzen.</li>
         <li><b>Eigentümer sind Personen.</b> Ein Eintrag mit „E.“ und Namen bleibt „Person“ (Behörde, Firma, Kirche: „Firma/Institution“); das „E.“ einfach mittippen. „E.-Verweis (wie vor.)“ nur für Zeilen ohne eigenen Namen, etwa „E. wie vor.“ oder „E. wie ad 11.“.</li>
-        <li><b>Akzente.</b> Auch nicht-polnische wie gedruckt („Jaffé“); die Zeichen stehen in der Leiste unter dem Eingabefeld. Fehlt eins: Grundbuchstaben tippen und „unsicher“ markieren.</li>
+        <li><b>Akzente.</b> Auch nicht-polnische wie gedruckt („Jaffé“); die Zeichen stehen in der Leiste über dem Eingabefeld. Fehlt eins: Grundbuchstaben tippen und „unsicher“ markieren.</li>
         <li><b>Art prüfen.</b> Stimmt die Art des Eintrags (Person, Haus, Straße, Firma, …)? Mehr ist nicht zu prüfen; Nachname, Vorname und Beruf trennt später der Code.</li>
       </ol>
       <h3>Abkürzungen aus den Anmerkungen der Bücher</h3>
@@ -345,7 +345,7 @@ const SUBMIT_URL = '';
 const APP_VERSION = 'test-2026-12-21a';
 const TYPES = [['person','Person'],['house_header','Haus'],['street_header','Straße'],['firm','Firma/Institution'],['owner_reference','E.-Verweis (wie vor.)'],['cross_reference','Verweis (s. …)'],['vacancy','Hausvermerk'],['advertisement','Werbung'],['unknown','Unklar']];
 const FLAGS = [['cut','Text beschnitten'],['blur','Schatten / unscharf'],['stamp','Stempel'],['hand','Handschrift'],['ad','Werbung'],['foreign','Fremder Inhalt']];
-const CHARS = ['ą','ć','ę','ł','ń','ó','ś','ź','ż','Ł','Ś','Ż','Ź','Ć','ß','é','è','à','ç','ä','ö','ü','Ä','Ö','Ü','„','“','—',',,','#'];
+const CHARS = ['ą','ć','ę','ł','ń','ó','ś','ź','ż','Ł','Ś','Ż','Ź','Ć','ß','é','è','à','ç','ä','ö','ü','„','“','—',',,','#'];
 
 /* ---------- splitting rules (the same rules would later run on model output; the RA does not see them) ---------- */
 const UP = 'A-ZÄÖÜŁŚŻŹĆŃ', LO = 'a-zäöüßąćęłńóśźż';
@@ -421,7 +421,7 @@ function guessType(s){
   if (DIST.test(s)) return 'street_header';
   const mk = takeMarkers(s);
   if (OREF.test(mk.rest)) return 'owner_reference';
-  const sa = splitAlt(mk.rest), h = fixStop(sa.head);
+  const sa = splitAlt(mk.rest), h = sa.head;
   if (!h.includes(',')){
     if (/^\(?\s*w(?:ohnt\b|\.)/.test(sa.alt)) return 'person';      /* "E. Freudenreich (w. in Plewisk)": only people live somewhere */
     return (!mk.ev && !mk.floor && STREETLIKE.test(h)) ? 'street_header' : 'firm';
@@ -429,8 +429,8 @@ function guessType(s){
   return 'person';
 }
 /* "Wazlak. Maur." typed with a full stop: read it as "Wazlak, Maur." (raw text stays as typed) */
-const STOPSPLIT = /^((?:—|–|,,|„)\s+)?(?!(?:Gebr|Königl|Kgl|Wwe|Frau|Fräul|Kath|Evang|Städt|Kaiserl)\.)([A-ZÄÖÜŁŚŻŹĆŃ][a-zäöüßąćęłńóśźżéè-]{2,})\.\s+(?=[^\s,]+\.(?:\s|,|$))/;
-function fixStop(h){ return h.includes(',') && !/^[^,]*\.\s/.test(h) ? h : h.replace(STOPSPLIT, (m, d, w) => (d || '') + w + ', '); }
+const STOPSPLIT = /^((?:—|–|,,|„)\s+)?(?!(?:Gebr|Königl|Kgl|Wwe|Frau|Fräul|Kath|Evang|Städt|Kaiserl|Prov|Unt|Hint|Neu|Alt)\.)([A-ZÄÖÜŁŚŻŹĆŃ][a-zäöüßąćęłńóśźżéè-]{2,})(?<!str|strasse|platz|markt|weg|thor|damm|gasse|ring|allee|berg|ufer|brücke)\.\s+(?=[^\s,]+\.\s*(?:,|$))/;
+function fixStop(h){ if (!/^[^,]*\.\s/.test(h) || (!h.includes(',') && STREETLIKE.test(h))) return h; return h.replace(STOPSPLIT, (m, d, w) => (d || '') + w + ', '); }
 function splitPerson(head){
   head = fixStop(head);
   const segs = head.split(/\s*,\s*/).filter(x => x !== '');
@@ -469,7 +469,7 @@ function parseAs(type, s){
       f.surname_raw = p.sur; f.given_name_raw = p.given; f.occupation_raw = p.occ;
     } else {
       let nm = sa.head;
-      const em = nm.match(/,?\s*(E|V)\.$/);
+      const em = nm.match(/(?:,\s*|\s+)(E|V)\.$/);
       if (em && nm.length > em[0].length && !f.owner_marker_raw){ f.owner_marker_raw = em[1] + '.'; nm = nm.slice(0, -em[0].length).trim(); }
       f.name_raw = nm;
     }
